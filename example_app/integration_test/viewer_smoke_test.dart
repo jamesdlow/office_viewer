@@ -6,7 +6,7 @@ import 'package:office_viewer_example/main.dart' as app;
 
 /// Device smoke. Run with:
 /// ```bash
-/// cd example && flutter test integration_test/viewer_smoke_test.dart -d <id>
+/// cd example_app && flutter test integration_test/viewer_smoke_test.dart -d <id>
 /// ```
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
