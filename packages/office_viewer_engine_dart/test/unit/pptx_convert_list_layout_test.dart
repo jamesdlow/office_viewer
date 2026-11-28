@@ -14,13 +14,12 @@ import 'package:office_viewer_engine_dart/src/theme/theme.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  final converted = File('../../tool/legacy_convert_spike/out/sample.pptx');
+  // Office Oxide 0.1.2 output for Apache POI pictures.ppt — see
+  // test/fixtures/PROVENANCE.md to regenerate.
+  final converted = File('test/fixtures/converted_sample.pptx');
 
   test('converted sample.pptx splits CR levels and avoids invented bullets',
       () async {
-    expect(converted.existsSync(), isTrue,
-        reason: 'run convert spike first for sample.pptx');
-
     final doc = await const PptxParser().parse(
       PackageReader.open(await converted.readAsBytes()),
     );
