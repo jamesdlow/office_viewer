@@ -161,18 +161,33 @@ ShapeTransform? parseXfrm(XmlElement? parent) {
 
 ShapeFill? parseShapeFill(
   XmlElement spPrOrSimilar,
-  ThemeColorResolver colors,
-) {
+  ThemeColorResolver colors, {
+  Color? phClr,
+}) {
   for (final child in spPrOrSimilar.childElements) {
     final local = child.name.local;
     if (local == 'noFill') return null;
-    if (local == 'solidFill') {
-      final c = _parseColorContainer(child, colors);
-      if (c != null) return SolidShapeFill(c);
+    if (local == 'solidFill' || local == 'gradFill') {
+      final fill = parseFillElement(child, colors, phClr: phClr);
+      if (fill != null) return fill;
     }
-    if (local == 'gradFill') {
-      return _parseGradFill(child, colors);
-    }
+  }
+  return null;
+}
+
+/// One fill element (`a:solidFill`, `a:gradFill`). [phClr] is the colour a
+/// theme style reference supplies for `schemeClr val="phClr"`.
+ShapeFill? parseFillElement(
+  XmlElement fill,
+  ThemeColorResolver colors, {
+  Color? phClr,
+}) {
+  switch (fill.name.local) {
+    case 'solidFill':
+      final c = _parseColorContainer(fill, colors, phClr: phClr);
+      return c != null ? SolidShapeFill(c) : null;
+    case 'gradFill':
+      return _parseGradFill(fill, colors, phClr: phClr);
   }
   return null;
 }
@@ -239,7 +254,11 @@ Map<String, double> parseAdjustValues(XmlElement spPr) {
   return out;
 }
 
-Color? _parseColorContainer(XmlElement container, ThemeColorResolver colors) {
+Color? _parseColorContainer(
+  XmlElement container,
+  ThemeColorResolver colors, {
+  Color? phClr,
+}) {
   return colors.resolveColorElement(
     Map.fromEntries(
       container.attributes.map(
@@ -247,10 +266,15 @@ Color? _parseColorContainer(XmlElement container, ThemeColorResolver colors) {
       ),
     ),
     _colorChildren(container),
+    phClr: phClr,
   );
 }
 
-GradientShapeFill? _parseGradFill(XmlElement gradFill, ThemeColorResolver colors) {
+GradientShapeFill? _parseGradFill(
+  XmlElement gradFill,
+  ThemeColorResolver colors, {
+  Color? phClr,
+}) {
   XmlElement? gsLst;
   for (final child in gradFill.childElements) {
     if (child.name.local == 'gsLst') gsLst = child;
@@ -265,10 +289,10 @@ GradientShapeFill? _parseGradFill(XmlElement gradFill, ThemeColorResolver colors
     Color? c;
     for (final inner in gs.childElements) {
       if (inner.name.local == 'solidFill') {
-        c = _parseColorContainer(inner, colors);
+        c = _parseColorContainer(inner, colors, phClr: phClr);
         break;
       }
-      c ??= _parseColorContainer(inner, colors);
+      c ??= _parseColorContainer(inner, colors, phClr: phClr);
     }
     if (c != null) stops.add(GradientStop(position: pos, color: c));
   }

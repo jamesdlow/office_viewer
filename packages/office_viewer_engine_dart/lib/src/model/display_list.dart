@@ -25,6 +25,17 @@ class FillPathOp extends DisplayOp {
   final Color color;
 }
 
+/// [path] filled with a linear gradient across [bounds] at [angleDeg]
+/// (DrawingML `a:lin`: 0° left to right, 90° top to bottom).
+class FillGradientPathOp extends DisplayOp {
+  const FillGradientPathOp(this.path, this.bounds, this.colors, this.stops, this.angleDeg);
+  final Path path;
+  final Rect bounds;
+  final List<Color> colors;
+  final List<double> stops;
+  final double angleDeg;
+}
+
 class DrawParagraphOp extends DisplayOp {
   const DrawParagraphOp(this.offset, this.paragraph);
   final Offset offset;

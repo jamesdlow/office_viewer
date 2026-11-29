@@ -248,6 +248,17 @@ class DartOfficeEngine implements OfficeEngine {
     final decoded = <String, ui.Image>{};
     for (final slide in doc.slides) {
       await _decodeSlideImages(slide.shapes, decoded);
+      // Pictures on the layout / master, and picture backgrounds; each part
+      // is decoded once (keyed by part path) however many slides share it.
+      await _decodeSlideImages(slide.layoutShapes, decoded);
+      await _decodeSlideImages(slide.masterShapes, decoded);
+      for (final bg in [slide.background, slide.layoutBackground, slide.masterBackground]) {
+        final path = bg?.imagePartPath;
+        final bytes = bg?.imageBytes;
+        if (path == null || bytes == null || bytes.isEmpty || decoded.containsKey(path)) continue;
+        final img = await _images.decode(path, bytes);
+        if (img != null) decoded[path] = img;
+      }
     }
 
     const inheritance = PptxInheritance();

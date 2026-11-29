@@ -25,8 +25,28 @@ class PptxLayout {
     final ops = <DisplayOp>[];
     final size = merged.size;
 
-    final bg = merged.backgroundFill?.color ?? const Color(0xFFFFFFFF);
-    ops.add(FillRectOp(Rect.fromLTWH(0, 0, size.width, size.height), bg));
+    final slideRect = Offset.zero & size;
+    ops.add(FillRectOp(slideRect, const Color(0xFFFFFFFF)));
+    final bg = merged.background;
+    if (bg != null && bg.isPicture) {
+      final image = decodedImages?[bg.imagePartPath];
+      if (image != null) ops.add(DrawImageOp(slideRect, image));
+    } else if (bg?.fill case final fill?) {
+      _fillPath(ops, Path()..addRect(slideRect), slideRect, fill);
+    }
+
+    // Shapes on the master and layout (not their placeholders) sit behind
+    // the slide's, unless showMasterSp="0" hides them.
+    if (merged.showMasterShapes) {
+      if (merged.layoutShowMasterShapes) {
+        for (final node in merged.masterShapes) {
+          if (!node.isPlaceholder) _emitNode(ops, node, decodedImages, theme);
+        }
+      }
+      for (final node in merged.layoutShapes) {
+        if (!node.isPlaceholder) _emitNode(ops, node, decodedImages, theme);
+      }
+    }
 
     for (final node in merged.shapes) {
       _emitNode(ops, node, decodedImages, theme);
@@ -148,16 +168,7 @@ class PptxLayout {
 
     ops.add(PushTransformOp(transformMatrixFor(xfrm)));
 
-    switch (shape.fill) {
-      case SolidShapeFill(:final color):
-        ops.add(FillPathOp(path, color));
-      case GradientShapeFill(:final stops, angleDeg: _):
-        if (stops.isNotEmpty) {
-          ops.add(FillPathOp(path, _averageGradientColor(stops)));
-        }
-      case null:
-        break;
-    }
+    if (shape.fill case final fill?) _fillPath(ops, path, rect, fill);
 
     final outline = shape.outline;
     if (outline != null && outline.fill != null && outline.widthPt > 0) {
@@ -393,22 +404,27 @@ class PptxLayout {
     ops.add(DrawImageOp(rect, image));
   }
 
-  Color _averageGradientColor(List<GradientStop> stops) {
-    if (stops.length == 1) return stops.first.color;
-    var r = 0.0, g = 0.0, b = 0.0;
-    for (final s in stops) {
-      r += s.color.r;
-      g += s.color.g;
-      b += s.color.b;
+  void _fillPath(List<DisplayOp> ops, Path path, Rect bounds, ShapeFill fill) {
+    switch (fill) {
+      case SolidShapeFill(:final color):
+        ops.add(FillPathOp(path, color));
+      case GradientShapeFill(:final stops, :final angleDeg):
+        if (stops.isEmpty) return;
+        if (stops.length == 1) {
+          ops.add(FillPathOp(path, stops.first.color));
+          return;
+        }
+        final sorted = [...stops]..sort((a, b) => a.position.compareTo(b.position));
+        ops.add(FillGradientPathOp(
+          path,
+          bounds,
+          [for (final s in sorted) s.color],
+          [for (final s in sorted) s.position.clamp(0.0, 1.0)],
+          angleDeg,
+        ));
     }
-    final n = stops.length;
-    return Color.fromARGB(
-      255,
-      (r / n * 255).round().clamp(0, 255),
-      (g / n * 255).round().clamp(0, 255),
-      (b / n * 255).round().clamp(0, 255),
-    );
   }
+
 }
 
 extension on PptxPicture {

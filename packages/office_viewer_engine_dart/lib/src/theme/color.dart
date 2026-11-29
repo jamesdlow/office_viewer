@@ -8,7 +8,13 @@ class ThemeColorResolver {
 
   final ThemeColorScheme scheme;
 
-  Color resolveColorElement(Map<String, String> attrs, List<XmlColorChild> children) {
+  /// [phClr] is the placeholder colour a theme style reference (`bgRef`,
+  /// `fillRef`, …) supplies; a `schemeClr val="phClr"` resolves to it.
+  Color resolveColorElement(
+    Map<String, String> attrs,
+    List<XmlColorChild> children, {
+    Color? phClr,
+  }) {
     // Word theme colors: prefer themeColor (+ themeShade/themeTint) over the
     // cached sRGB `val` so shaded accents match the active theme.
     final themeColor = attrs['themeColor'];
@@ -25,8 +31,16 @@ class ThemeColorResolver {
       if (_isHexRgb(val)) {
         return _applyModifiers(_fromSrgb(val), children);
       }
+      if (val == 'phClr' && phClr != null) {
+        return _applyModifiers(phClr, children);
+      }
       if (_schemeNames.contains(val) || _wordThemeNames.contains(val)) {
-        return _applyThemeAttrs(scheme.resolveScheme(_mapThemeColorName(val)), attrs);
+        // DrawingML puts modifiers (lumMod, tint, …) as children of the
+        // colour element; Word puts themeShade/themeTint in attributes.
+        return _applyModifiers(
+          _applyThemeAttrs(scheme.resolveScheme(_mapThemeColorName(val)), attrs),
+          children,
+        );
       }
       if (_prstNames.contains(val)) {
         return _applyModifiers(_prstColor(val), children);
@@ -37,8 +51,9 @@ class ThemeColorResolver {
         return _applyModifiers(_fromSrgb(c.attrs['val']!), c.children);
       }
       if (c.name == 'schemeClr' && c.attrs['val'] != null) {
+        final val = c.attrs['val']!;
         return _applyModifiers(
-          scheme.resolveScheme(c.attrs['val']!),
+          val == 'phClr' && phClr != null ? phClr : scheme.resolveScheme(val),
           c.children,
         );
       }
@@ -82,6 +97,10 @@ class ThemeColorResolver {
     return color;
   }
 
+  /// DrawingML colour transforms, in document order (ECMA-376 20.1.2.3):
+  /// tint keeps that fraction of the colour and moves the rest to white,
+  /// shade keeps that fraction towards black; lum/sat/hue Mod and Off act on
+  /// the colour's HSL; alpha* on its opacity.
   Color _applyModifiers(Color base, List<XmlColorChild> mods) {
     var r = base.r;
     var g = base.g;
@@ -89,30 +108,50 @@ class ThemeColorResolver {
     var a = base.a;
 
     for (final m in mods) {
-      final local = m.name;
-      final val = _parseModifierValue(m.attrs['val']);
-      if (local == 'alpha') {
-        a = val / 100000;
-      } else if (local == 'alphaMod') {
-        a *= val / 100000;
-      } else if (local == 'alphaOff') {
-        a = (a + val / 100000).clamp(0.0, 1.0);
-      } else if (local == 'lumMod') {
-        final lum = _luminance(r, g, b) * (val / 100000);
-        r = g = b = lum.clamp(0.0, 1.0);
-      } else if (local == 'lumOff') {
-        final lum = (_luminance(r, g, b) + val / 100000).clamp(0.0, 1.0);
-        r = g = b = lum;
-      } else if (local == 'tint') {
-        r = r + (1 - r) * (val / 100000);
-        g = g + (1 - g) * (val / 100000);
-        b = b + (1 - b) * (val / 100000);
-      } else if (local == 'shade') {
-        final f = 1 - val / 100000;
-        r *= f;
-        g *= f;
-        b *= f;
+      final f = _parseModifierValue(m.attrs['val']) / 100000;
+      switch (m.name) {
+        case 'alpha':
+          a = f;
+        case 'alphaMod':
+          a *= f;
+        case 'alphaOff':
+          a = (a + f).clamp(0.0, 1.0);
+        case 'tint':
+          r = r * f + (1 - f);
+          g = g * f + (1 - f);
+          b = b * f + (1 - f);
+        case 'shade':
+          r *= f;
+          g *= f;
+          b *= f;
+        case 'lumMod' || 'lumOff' || 'satMod' || 'satOff' || 'hueMod' || 'hueOff':
+          var (h, s, l) = _toHsl(r, g, b);
+          switch (m.name) {
+            case 'lumMod':
+              l *= f;
+            case 'lumOff':
+              l += f;
+            case 'satMod':
+              s *= f;
+            case 'satOff':
+              s += f;
+            case 'hueMod':
+              h *= f;
+            case 'hueOff':
+              // val is in 60000ths of a degree.
+              h += _parseModifierValue(m.attrs['val']) / 60000 / 360;
+          }
+          (r, g, b) = _fromHsl(h % 1.0, s.clamp(0.0, 1.0), l.clamp(0.0, 1.0));
+        case 'inv':
+          r = 1 - r;
+          g = 1 - g;
+          b = 1 - b;
+        case 'gray':
+          r = g = b = _luminance(r, g, b);
       }
+      r = r.clamp(0.0, 1.0);
+      g = g.clamp(0.0, 1.0);
+      b = b.clamp(0.0, 1.0);
     }
 
     return Color.fromARGB(
@@ -121,6 +160,40 @@ class ThemeColorResolver {
       (g * 255).round().clamp(0, 255),
       (b * 255).round().clamp(0, 255),
     );
+  }
+
+  /// RGB (0–1) → (hue 0–1, saturation, lightness).
+  static (double, double, double) _toHsl(double r, double g, double b) {
+    final max = [r, g, b].reduce((x, y) => x > y ? x : y);
+    final min = [r, g, b].reduce((x, y) => x < y ? x : y);
+    final l = (max + min) / 2;
+    if (max == min) return (0, 0, l);
+    final d = max - min;
+    final s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    double h;
+    if (max == r) {
+      h = (g - b) / d + (g < b ? 6 : 0);
+    } else if (max == g) {
+      h = (b - r) / d + 2;
+    } else {
+      h = (r - g) / d + 4;
+    }
+    return (h / 6, s, l);
+  }
+
+  static (double, double, double) _fromHsl(double h, double s, double l) {
+    if (s == 0) return (l, l, l);
+    double hue(double p, double q, double t) {
+      if (t < 0) t += 1;
+      if (t > 1) t -= 1;
+      if (t < 1 / 6) return p + (q - p) * 6 * t;
+      if (t < 1 / 2) return q;
+      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+      return p;
+    }
+    final q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    final p = 2 * l - q;
+    return (hue(p, q, h + 1 / 3), hue(p, q, h), hue(p, q, h - 1 / 3));
   }
 
   static String _mapThemeColorName(String name) {

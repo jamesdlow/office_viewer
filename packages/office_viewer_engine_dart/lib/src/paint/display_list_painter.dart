@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import '../fonts/font_registry.dart';
@@ -25,6 +26,20 @@ class DisplayListPainter {
           canvas.drawPath(path, paint);
         case FillPathOp(:final path, :final color):
           final paint = Paint()..color = color;
+          canvas.drawPath(path, paint);
+        case FillGradientPathOp(
+            :final path,
+            :final bounds,
+            :final colors,
+            :final stops,
+            :final angleDeg,
+          ):
+          final a = angleDeg * math.pi / 180;
+          final dir = Offset(math.cos(a), math.sin(a));
+          final half = (bounds.width * dir.dx.abs() + bounds.height * dir.dy.abs()) / 2;
+          final c = bounds.center;
+          final paint = Paint()
+            ..shader = Gradient.linear(c - dir * half, c + dir * half, colors, stops);
           canvas.drawPath(path, paint);
         case DrawParagraphOp(:final offset, :final paragraph):
           canvas.drawParagraph(paragraph, offset);

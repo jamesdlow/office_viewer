@@ -61,6 +61,8 @@ class PptxParser {
     final slideSize = _readSlideSize(presDoc) ?? const Size(960, 540);
     final slideEntries = _readSlideList(presDoc, presRels, presPath, warnings);
 
+    final fillStyles = _ThemeFillStyles.parse(themeParts.themeXml);
+
     final slides = <PptxSlide>[];
     var idx = 0;
     for (final entry in slideEntries) {
@@ -88,6 +90,9 @@ class PptxParser {
           : <PptxShapeNode>[];
       final masterXml =
           masterPath != null ? pkg.readPartUtf8(masterPath) : null;
+      final masterDoc = _tryParse(masterXml);
+      final layoutDoc =
+          _tryParse(layoutPath != null ? pkg.readPartUtf8(layoutPath) : null);
       final masterStyles = PptxMasterStyles.parse(
         masterXml,
         colorResolver,
@@ -95,7 +100,10 @@ class PptxParser {
       );
 
       final slideDoc = XmlDocument.parse(slideText);
-      final bg = _parseSlideBackground(slideDoc, colorResolver);
+      PptxBackground? background(XmlDocument? doc, String? path) =>
+          doc == null || path == null
+              ? null
+              : _parseBackground(doc, colorResolver, fillStyles, pkg, path);
       final shapes = _parseSpTree(
         slideDoc,
         colorResolver,
@@ -112,7 +120,12 @@ class PptxParser {
         partPath: slidePath,
         size: slideSize,
         shapes: shapes,
-        backgroundFill: bg,
+        background: background(slideDoc, slidePath),
+        layoutBackground: background(layoutDoc, layoutPath),
+        masterBackground: background(masterDoc, masterPath),
+        showMasterShapes: _showMasterShapes(slideDoc),
+        layoutShowMasterShapes:
+            layoutDoc == null || _showMasterShapes(layoutDoc),
         layoutPartPath: layoutPath,
         masterPartPath: masterPath,
         layoutShapes: layoutShapes,
@@ -254,31 +267,81 @@ class PptxParser {
     }
   }
 
-  static SolidShapeFill? _parseSlideBackground(
-    XmlDocument slideDoc,
+  static XmlDocument? _tryParse(String? xml) {
+    if (xml == null) return null;
+    try {
+      return XmlDocument.parse(xml);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// `showMasterSp="0"` on a slide or layout root hides the shapes of the
+  /// layout / master behind it.
+  static bool _showMasterShapes(XmlDocument doc) =>
+      doc.rootElement.getAttribute('showMasterSp') != '0';
+
+  /// `p:cSld/p:bg` of a slide, layout or master part:
+  ///   bgPr   an explicit fill (solid, gradient or picture)
+  ///   bgRef  a theme background style (idx 1001+ in bgFillStyleLst, 1–999
+  ///          in fillStyleLst) coloured by its own colour child as phClr.
+  static PptxBackground? _parseBackground(
+    XmlDocument doc,
     ThemeColorResolver colors,
+    _ThemeFillStyles styles,
+    PackageReader pkg,
+    String partPath,
   ) {
-    for (final cSld in slideDoc.descendants.whereType<XmlElement>()) {
+    XmlElement? bg;
+    for (final cSld in doc.rootElement.childElements) {
       if (cSld.name.local != 'cSld') continue;
-      for (final bg in cSld.childElements) {
-        if (bg.name.local != 'bg') continue;
-        for (final child in bg.childElements) {
-          if (child.name.local == 'solidFill') {
-            final c = _parseFillColor(child, colors);
-            if (c != null) return SolidShapeFill(c);
-          }
-          if (child.name.local == 'bgPr') {
-            for (final inner in child.childElements) {
-              if (inner.name.local == 'solidFill') {
-                final c = _parseFillColor(inner, colors);
-                if (c != null) return SolidShapeFill(c);
-              }
-            }
-          }
+      for (final child in cSld.childElements) {
+        if (child.name.local == 'bg') bg = child;
+      }
+    }
+    if (bg == null) return null;
+    for (final child in bg.childElements) {
+      if (child.name.local == 'bgPr') {
+        for (final fill in child.childElements) {
+          final parsed = _backgroundFill(fill, colors, pkg, partPath);
+          if (parsed != null) return parsed;
         }
+      }
+      if (child.name.local == 'bgRef') {
+        final idx = int.tryParse(child.getAttribute('idx') ?? '') ?? 0;
+        final phClr = colors.resolveColorElement(const {}, _colorChildren(child));
+        final style = styles.lookup(idx);
+        final parsed = style == null
+            ? null
+            : _backgroundFill(style, colors, pkg, partPath, phClr: phClr);
+        return parsed ?? PptxBackground(fill: SolidShapeFill(phClr));
       }
     }
     return null;
+  }
+
+  static PptxBackground? _backgroundFill(
+    XmlElement fill,
+    ThemeColorResolver colors,
+    PackageReader pkg,
+    String partPath, {
+    Color? phClr,
+  }) {
+    if (fill.name.local == 'blipFill') {
+      String? embed;
+      for (final blip in fill.descendants.whereType<XmlElement>()) {
+        if (blip.name.local != 'blip') continue;
+        for (final a in blip.attributes) {
+          if (a.name.local == 'embed') embed = a.value;
+        }
+      }
+      final rel = embed == null ? null : pkg.relationshipsForPart(partPath).byId(embed);
+      if (rel == null) return null;
+      final path = resolveOpcTarget(partPath, rel.target);
+      return PptxBackground(imagePartPath: path, imageBytes: pkg.readPartBytes(path));
+    }
+    final parsed = parseFillElement(fill, colors, phClr: phClr);
+    return parsed == null ? null : PptxBackground(fill: parsed);
   }
 
   static List<PptxShapeNode> _parseSpTree(
@@ -376,6 +439,7 @@ class PptxParser {
     return PptxShape(
       transform: xfrm,
       placeholderType: ph?.type,
+      isPlaceholder: ph != null,
       placeholderIdx: ph?.idx,
       presetGeometry: preset,
       adjustValues: adj,
@@ -427,6 +491,7 @@ class PptxParser {
       imagePartPath: imagePath,
       imageBytes: bytes,
       placeholderType: ph?.type,
+      isPlaceholder: ph != null,
       placeholderIdx: ph?.idx,
     );
   }
@@ -494,6 +559,7 @@ class PptxParser {
       transform: xfrm,
       children: children,
       placeholderType: ph?.type,
+      isPlaceholder: ph != null,
       placeholderIdx: ph?.idx,
     );
   }
@@ -1000,6 +1066,36 @@ class PptxParser {
       default:
         return TextAlign.left;
     }
+  }
+}
+
+/// The theme's `a:fmtScheme` fill style lists, for `bgRef` / `fillRef`.
+class _ThemeFillStyles {
+  const _ThemeFillStyles(this.fills, this.backgroundFills);
+
+  final List<XmlElement> fills;
+  final List<XmlElement> backgroundFills;
+
+  static _ThemeFillStyles parse(String? themeXml) {
+    if (themeXml == null) return const _ThemeFillStyles([], []);
+    try {
+      final doc = XmlDocument.parse(themeXml);
+      List<XmlElement> list(String name) => [
+            for (final el in doc.descendants.whereType<XmlElement>())
+              if (el.name.local == name) ...el.childElements,
+          ];
+      return _ThemeFillStyles(list('fillStyleLst'), list('bgFillStyleLst'));
+    } catch (_) {
+      return const _ThemeFillStyles([], []);
+    }
+  }
+
+  XmlElement? lookup(int idx) {
+    if (idx >= 1001 && idx - 1001 < backgroundFills.length) {
+      return backgroundFills[idx - 1001];
+    }
+    if (idx >= 1 && idx <= fills.length) return fills[idx - 1];
+    return null;
   }
 }
 

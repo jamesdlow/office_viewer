@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- PPTX backgrounds: read `p:bg` on the slide, then its layout, then its
+  master (previously only the slide's, as a solid colour, with master /
+  layout backgrounds guessed from their first filled shape). Solid,
+  gradient and picture fills, and `bgRef` theme background styles.
+- PPTX: draw the master's and layout's non-placeholder shapes behind the
+  slide's, honouring `showMasterSp="0"`.
+- Gradient fills are painted as linear gradients (were one average colour).
+- DrawingML colour modifiers: theme colours now keep their child modifiers;
+  lumMod / lumOff / satMod / hueMod work in HSL (they turned colours grey);
+  tint and shade follow the spec (they were inverted); `phClr` for theme
+  style references.
+
 - Supported on macOS, Windows and Linux (pure Dart; no platform setup).
 - Lower the SDK floor to Flutter `>=3.41.0` / Dart `>=3.11.0`.
 

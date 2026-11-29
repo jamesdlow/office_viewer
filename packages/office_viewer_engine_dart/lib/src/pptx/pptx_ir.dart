@@ -32,13 +32,29 @@ class PptxThemeParts {
   final String? fontSchemeXml;
 }
 
+/// A slide, layout or master background (`p:bg`): a fill, or a picture
+/// stretched over the slide.
+class PptxBackground {
+  const PptxBackground({this.fill, this.imagePartPath, this.imageBytes});
+
+  final ShapeFill? fill;
+  final String? imagePartPath;
+  final Uint8List? imageBytes;
+
+  bool get isPicture => imagePartPath != null;
+}
+
 class PptxSlide {
   PptxSlide({
     required this.index,
     required this.partPath,
     required this.size,
     required this.shapes,
-    this.backgroundFill,
+    this.background,
+    this.layoutBackground,
+    this.masterBackground,
+    this.showMasterShapes = true,
+    this.layoutShowMasterShapes = true,
     this.layoutPartPath,
     this.masterPartPath,
     this.layoutShapes = const [],
@@ -51,7 +67,17 @@ class PptxSlide {
   final String partPath;
   final Size size;
   final List<PptxShapeNode> shapes;
-  final SolidShapeFill? backgroundFill;
+  /// The slide's own `p:bg`; after inheritance, the one that applies.
+  final PptxBackground? background;
+  final PptxBackground? layoutBackground;
+  final PptxBackground? masterBackground;
+
+  /// `showMasterSp` on the slide: draw the layout's (and master's)
+  /// non-placeholder shapes behind the slide's own.
+  final bool showMasterShapes;
+
+  /// `showMasterSp` on the layout: draw the master's shapes on its slides.
+  final bool layoutShowMasterShapes;
   final String? layoutPartPath;
   final String? masterPartPath;
   final List<PptxShapeNode> layoutShapes;
@@ -61,11 +87,20 @@ class PptxSlide {
 }
 
 sealed class PptxShapeNode {
-  const PptxShapeNode({required this.transform, this.placeholderType, this.placeholderIdx});
+  const PptxShapeNode({
+    required this.transform,
+    this.placeholderType,
+    this.placeholderIdx,
+    this.isPlaceholder = false,
+  });
 
   final ShapeTransform transform;
   final String? placeholderType;
   final int? placeholderIdx;
+
+  /// Has a `p:ph` element (a bare `<p:ph/>` has neither type nor idx). On a
+  /// layout or master, placeholders are prompts and are not drawn.
+  final bool isPlaceholder;
 }
 
 class PptxShape extends PptxShapeNode {
@@ -73,6 +108,7 @@ class PptxShape extends PptxShapeNode {
     required super.transform,
     super.placeholderType,
     super.placeholderIdx,
+    super.isPlaceholder,
     this.presetGeometry,
     this.adjustValues = const {},
     this.fill,
@@ -96,6 +132,7 @@ class PptxPicture extends PptxShapeNode {
     this.imageBytes,
     super.placeholderType,
     super.placeholderIdx,
+    super.isPlaceholder,
   });
 
   final String imagePartPath;
@@ -108,6 +145,7 @@ class PptxGroup extends PptxShapeNode {
     required this.children,
     super.placeholderType,
     super.placeholderIdx,
+    super.isPlaceholder,
   });
 
   final List<PptxShapeNode> children;

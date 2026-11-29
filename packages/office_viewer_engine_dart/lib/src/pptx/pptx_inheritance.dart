@@ -21,16 +21,19 @@ class PptxInheritance {
         )
         .toList();
 
-    SolidShapeFill? bg = slide.backgroundFill;
-    bg ??= _backgroundFromShapes(slide.layoutShapes);
-    bg ??= _backgroundFromShapes(slide.masterShapes);
+    // The slide's own background, else its layout's, else its master's.
+    final bg = slide.background ?? slide.layoutBackground ?? slide.masterBackground;
 
     return PptxSlide(
       index: slide.index,
       partPath: slide.partPath,
       size: slide.size,
       shapes: mergedShapes,
-      backgroundFill: bg,
+      background: bg,
+      layoutBackground: slide.layoutBackground,
+      masterBackground: slide.masterBackground,
+      showMasterShapes: slide.showMasterShapes,
+      layoutShowMasterShapes: slide.layoutShowMasterShapes,
       layoutPartPath: slide.layoutPartPath,
       masterPartPath: slide.masterPartPath,
       layoutShapes: slide.layoutShapes,
@@ -366,12 +369,4 @@ class PptxInheritance {
     return null;
   }
 
-  SolidShapeFill? _backgroundFromShapes(List<PptxShapeNode> nodes) {
-    for (final n in nodes) {
-      if (n is PptxShape && n.fill is SolidShapeFill) {
-        return n.fill! as SolidShapeFill;
-      }
-    }
-    return null;
-  }
 }

@@ -16,3 +16,11 @@ dart pub get
 dart run bin/convert_spike.dart
 cp out/sample.pptx ../../packages/office_viewer_engine_dart/test/fixtures/converted_sample.pptx
 ```
+
+## backgrounds.pptx
+
+Made by `tool/make_background_fixture.py` from `sample_deck.pptx`: master
+background (theme colour with lumMod/lumOff) and a master bar shape; slide
+backgrounds as a solid colour, a gradient, a picture and a `bgRef` theme
+style; one slide with `showMasterSp="0"`. Used by
+`test/unit/pptx_background_test.dart`.
