@@ -20,8 +20,14 @@ Pod::Spec.new do |s|
   s.vendored_frameworks = 'Frameworks/OfficeOxide.xcframework'
   s.preserve_paths = 'Frameworks/OfficeOxide.xcframework'
 
+  # The XCFramework has arm64 device + arm64 simulator slices only, so an
+  # Intel (x86_64) simulator build would find no slice and fail to link
+  # OfficeOxide. Exclude it for the pod and for the app that links it.
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
-    'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386',
+    'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386 x86_64',
+  }
+  s.user_target_xcconfig = {
+    'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386 x86_64',
   }
 end
