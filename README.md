@@ -28,34 +28,43 @@ A Flutter package to view **PDF, Word, Excel, and PowerPoint** documents on Andr
 
 | | |
 |---|---|
-| Flutter | `>=3.47.0` |
-| Dart | `>=3.12.0 <4.0.0` |
-| Platforms | **Android** and **iOS** only |
+| Flutter | `>=3.41.0` (`office_viewer_engine_pdf` needs `>=3.47.0` for pdfrx) |
+| Dart | `>=3.11.0 <4.0.0` (`office_viewer_engine_pdf`: `>=3.12.0`) |
+| Platforms | **Android**, **iOS**, **macOS**, **Windows**, **Linux** |
 | Android `minSdk` | Flutter default (`flutter.minSdkVersion`, typically 21+) |
 | iOS deployment target | **15.0+** (see `example_app/`) |
+| macOS deployment target | **10.15+** |
 
 ## Support
 
-| | Android | iOS |
-|---|:---:|:---:|
-| **PDF** | ✓ | ✓ |
-| **Word (DOCX)** | ✓ | ✓ |
-| **Excel (XLSX)** | ✓ | ✓ |
-| **PowerPoint (PPTX)** | ✓ | ✓ |
-| **Word (DOC)** | ✓ convert | ✓ convert |
-| **Excel (XLS)** | ✓ convert | ✓ convert |
-| **PowerPoint (PPT)** | ✓ convert | ✓ convert |
-| **Pan / zoom / fit-width** | ✓ | ✓ |
-| **Password-protected PDF** | ✓ | ✓ |
-| **Password-protected OOXML** | soft-fail | soft-fail |
+| | Android | iOS | macOS | Windows | Linux |
+|---|:---:|:---:|:---:|:---:|:---:|
+| **PDF** | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **Word (DOCX)** | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **Excel (XLSX)** | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **PowerPoint (PPTX)** | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **Word (DOC)** | ✓ convert | ✓ convert | ✓ convert | ✓ convert | ✓ convert |
+| **Excel (XLS)** | ✓ convert | ✓ convert | ✓ convert | ✓ convert | ✓ convert |
+| **PowerPoint (PPT)** | ✓ convert | ✓ convert | ✓ convert | ✓ convert | ✓ convert |
+| **Pan / zoom / fit-width** | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **Password-protected PDF** | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **Password-protected OOXML** | soft-fail | soft-fail | soft-fail | soft-fail | soft-fail |
+
+Desktop: macOS (universal), Windows and Linux (x64 and arm64). The Dart OOXML
+engine and the convert engine are verified in a sandboxed macOS app; the
+Windows and Linux plugin builds are configured but not yet run. PDF on desktop
+relies on pdfrx's own desktop support.
 
 Password-protected OOXML files surface `PasswordRequiredError` (no decrypt in the Dart engine yet). PDF passwords work via the PDF engine.
 
 ### Limitations
 
-- **Mobile only for now.** Web, Windows, macOS, and Linux are not available yet.
+- **No web yet.** Android, iOS, macOS, Windows, and Linux only.
+- **macOS sandbox.** Opening files the user picks needs the
+  `com.apple.security.files.user-selected.read-only` entitlement (see
+  `example_app/macos/Runner/*.entitlements`).
 - **OpenDocument / plain text** (ODT / ODS / ODP, CSV / TXT) are not supported yet.
-- **Legacy DOC / XLS / PPT** need the optional convert engine (Android/iOS; content-shape fidelity — see that package README). Without it they soft-fail.
+- **Legacy DOC / XLS / PPT** need the optional convert engine (all five platforms; content-shape fidelity — see that package README). Without it they soft-fail.
 - **Viewing only.** Edit, search, print, and annotations are out of scope — your app owns chrome and those workflows.
 - **You open the file.** Pass bytes or a local path after your own download / picker; cloud open is not built into the package.
 - **Large sheets.** Huge workbooks can pressure mid-range phones; we clamp sheet extent and cull tiles — still tune heap use for extreme cases.
@@ -63,7 +72,7 @@ Password-protected OOXML files surface `PasswordRequiredError` (no decrypt in th
 
 ## Coming next
 
-- More platforms (Web first, then desktop)
+- Web
 - OpenDocument / CSV / TXT and higher OOXML fidelity
 - Password-protected OOXML decrypt (where license-safe)
 

@@ -12,7 +12,10 @@ const String officeOxideLibEnv = 'OFFICE_OXIDE_LIB';
 /// 1. [officeOxideLibEnv]
 /// 2. iOS: `OfficeOxide.framework/OfficeOxide`, then [DynamicLibrary.process]
 /// 3. Android: `liboffice_oxide.so` from jniLibs
-/// 4. Bundled package `native/<os>/<arch>/lib/…` (desktop)
+/// 4. Desktop app bundle: the copy the plugin ships with the app (macOS
+///    `Contents/Frameworks`, Windows next to the `.exe`, Linux `lib/`)
+/// 5. The package's own copy (`macos/Libraries/…`, `native/<os>/<arch>/lib/…`),
+///    for `flutter test` and `dart run` where there is no app bundle
 DynamicLibrary openOfficeOxideLibrary() {
   final override = Platform.environment[officeOxideLibEnv];
   if (override != null && override.isNotEmpty) {
@@ -44,6 +47,15 @@ DynamicLibrary openOfficeOxideLibrary() {
     return DynamicLibrary.open('liboffice_oxide.so');
   }
 
+  for (final candidate in appBundleLibraryCandidates()) {
+    try {
+      final lib = DynamicLibrary.open(candidate);
+      if (lib.providesSymbol('office_oxide_version')) return lib;
+    } on Object {
+      // try next
+    }
+  }
+
   final path = resolveBundledLibraryPath();
   if (!File(path).existsSync()) {
     throw StateError(
@@ -54,18 +66,32 @@ DynamicLibrary openOfficeOxideLibrary() {
   return DynamicLibrary.open(path);
 }
 
-/// Absolute path to the checked-in desktop prebuild (macOS/Linux/Windows).
+/// Where a desktop app built with this plugin has the library: the plugin's
+/// macOS podspec embeds it in `Contents/Frameworks`, and its Windows and
+/// Linux CMake files bundle it next to the executable (`lib/` on Linux).
+List<String> appBundleLibraryCandidates() {
+  final exeDir = p.dirname(Platform.resolvedExecutable);
+  if (Platform.isMacOS) {
+    return [
+      '@rpath/liboffice_oxide.dylib',
+      p.join(exeDir, '..', 'Frameworks', 'liboffice_oxide.dylib'),
+    ];
+  }
+  if (Platform.isWindows) {
+    return ['office_oxide.dll', p.join(exeDir, 'office_oxide.dll')];
+  }
+  if (Platform.isLinux) {
+    return ['liboffice_oxide.so', p.join(exeDir, 'lib', 'liboffice_oxide.so')];
+  }
+  return const [];
+}
+
+/// Absolute path to the package's checked-in desktop prebuild
+/// (macOS universal; Linux/Windows per arch).
 String resolveBundledLibraryPath() {
   final root = _packageRoot();
   if (Platform.isMacOS) {
-    return p.join(
-      root,
-      'native',
-      'macos',
-      _macosArch(),
-      'lib',
-      'liboffice_oxide.dylib',
-    );
+    return p.join(root, 'macos', 'Libraries', 'liboffice_oxide.dylib');
   }
   if (Platform.isLinux) {
     return p.join(
@@ -148,9 +174,6 @@ String? _rootFromPackageConfig() {
   }
   return null;
 }
-
-String _macosArch() =>
-    Platform.version.contains('arm64') ? 'arm64' : 'x64';
 
 String _linuxArch() {
   if (Platform.version.contains('arm64') ||

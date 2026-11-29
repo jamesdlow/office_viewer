@@ -1,3 +1,12 @@
+## Unreleased
+
+* Desktop: macOS, Windows and Linux are supported (DOCX / XLSX / PPTX via the
+  Dart engine; DOC / XLS / PPT via the convert engine).
+* Lower the SDK floor to Flutter `>=3.41.0` / Dart `>=3.11.0`; only
+  `office_viewer_engine_pdf` still needs Flutter 3.47 for pdfrx.
+* `example_app`: macOS, Windows and Linux runners; macOS user-selected file
+  read entitlement for the picker.
+
 ## 0.0.11
 
 * Pub `example/`: PDF + Dart OOXML samples, optional `ConvertOfficeEngine` for legacy DOC (toggle `kRegisterConvertEngine`).

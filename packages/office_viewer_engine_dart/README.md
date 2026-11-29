@@ -28,7 +28,8 @@ OfficeEngineRegistry.instance
 - Viewing only — no edit / search / print / macros / external resources.
 - Password-protected OOXML → `PasswordRequiredError` (no decrypt in v1).
 - Legacy `.doc` / `.xls` / `.ppt` → `UnsupportedFormatError`.
-- Web/desktop not promised (code is mostly platform-neutral).
+- Not on web (reads files with `dart:io`). Android, iOS, macOS, Windows and
+  Linux: pure Dart, no native code or platform setup.
 
 ## License
 

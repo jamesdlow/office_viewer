@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Supported on macOS, Windows and Linux (pure Dart; no platform setup).
+- Lower the SDK floor to Flutter `>=3.41.0` / Dart `>=3.11.0`.
+
 ## 0.1.1
 
 - PPTX: normalize CR line breaks, split multilevel paras, measure real text
